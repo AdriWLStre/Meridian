@@ -134,6 +134,12 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.
 function say(text,cls){const p=el('p',text,cls);$('log').append(p);$('log').scrollTop=$('log').scrollHeight;return p}
 const S={type:'string'},N={type:'number'};
 const schema=(properties,required)=>({type:'object',properties,required});
+async function google(action,args){
+ const r=await fetch('/api/google',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...args})});
+ const d=await r.json().catch(()=>({error:'Google function not found'}));
+ if(!r.ok)throw new Error(d.error||('Google '+r.status));
+ return d;
+}
 const tools=[
  {name:'add_item',description:'Add a task, event, note or fact about the user. kind is tasks, events, notes or facts. Events need date YYYY-MM-DD. Tasks may have priority high/normal/low and due YYYY-MM-DD.',
   inputSchema:schema({kind:S,text:S,date:S,time:S,due:S,priority:S},['kind','text']),
@@ -142,7 +148,22 @@ const tools=[
  {name:'remove_item',description:'Delete an item by kind and id. Set completed true when finishing a task.',
   inputSchema:schema({kind:S,id:S,completed:{type:'boolean'}},['kind','id']),
   execute:({kind,id,completed})=>{if(!Object.hasOwn(KINDS,kind))throw new Error('Unknown kind');return remove(kind,id,completed)}},
- {name:'focus_timer',description:'Start a focus timer for the given minutes, or 0 to stop',inputSchema:schema({minutes:N},['minutes']),execute:({minutes})=>focusTimer(Number(minutes))}
+ {name:'focus_timer',description:'Start a focus timer for the given minutes, or 0 to stop',inputSchema:schema({minutes:N},['minutes']),execute:({minutes})=>focusTimer(Number(minutes))},
+ {name:'search_gmail',description:'Search the Gmail inbox. Uses Gmail search syntax, for example from:ana@example.com or newer_than:7d. Returns id, threadId, from, to, subject, date and snippet of each message.',
+  inputSchema:schema({query:S,max:N},[]),
+  execute:({query,max})=>google('search_gmail',{query:query||'',max:max||10})},
+ {name:'read_thread',description:'Read a Gmail thread by its id (a message id or thread id from search_gmail). Returns the messages with their bodies.',
+  inputSchema:schema({id:S},['id']),
+  execute:({id})=>google('read_thread',{id})},
+ {name:'create_draft',description:'Create a Gmail draft, never send it. Give to, subject and body, and optionally the threadId to reply in a thread.',
+  inputSchema:schema({to:S,subject:S,body:S,threadId:S},['to','subject','body']),
+  execute:({to,subject,body,threadId})=>google('create_draft',{to,subject,body,threadId})},
+ {name:'list_drive',description:'List files in Google Drive, newest first. Optional query uses Drive search syntax, for example name contains "informe". Returns id, name, mimeType, modifiedTime and webViewLink.',
+  inputSchema:schema({query:S,max:N},[]),
+  execute:({query,max})=>google('list_drive',{query:query||'',max:max||20})},
+ {name:'read_doc',description:'Read the text of a Google Doc, Sheet or Drive file by its file id from list_drive.',
+  inputSchema:schema({id:S},['id']),
+  execute:({id})=>google('read_doc',{id})}
 ];
 let sample=null;const history=[];
 async function send(preset){
