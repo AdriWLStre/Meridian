@@ -190,14 +190,14 @@ for(const [label,prompt] of [
   ['Draft an email','Help me draft an email. Ask me who it is for and what it should say.'],
   ['Brainstorm','Help me brainstorm. Ask me for the topic.']
 ]){const b=el('button',label,'ghost');b.dataset.t=label;b.onclick=()=>send(prompt);$('quick').append(b)}
-// Opening prompt: on load, offer to review the dashboard and propose changes.
+// Opening prompt: on load, offer to look at Gmail, Docs and Drive and propose changes.
 (function(){
   const box=el('div','','opening');box.id='opening';
-  const p=el('p',lang==='es'?'¿Quieres que revise tu panel y te proponga los cambios que haría?':'Want me to review your dashboard and propose the changes I would make?');
-  const yes=el('button',lang==='es'?'Sí, propón cambios':'Yes, propose changes');
+  const p=el('p',lang==='es'?'¿Quieres que mire tu Gmail, Drive y Docs y te proponga los cambios que haría?':'Want me to look at your Gmail, Drive and Docs and propose the changes I would make?');
+  const yes=el('button',lang==='es'?'Sí, revisa Gmail, Drive y Docs':'Yes, check Gmail, Drive and Docs');
   const no=el('button',lang==='es'?'No, gracias':'No, thanks');
   yes.className='ghost';no.className='ghost';
-  yes.onclick=()=>{box.remove();send(lang==='es'?'Revisa mi panel y propón los cambios que harías en tareas, eventos y notas. Dime primero qué cambiarías y espera mi confirmación antes de tocar nada.':'Review my dashboard and propose the changes you would make to tasks, events and notes. Tell me first what you would change and wait for my confirmation before touching anything.')};
+  yes.onclick=()=>{box.remove();send(lang==='es'?'Revisa mi Gmail, mi Drive y mis Docs: busca correos y documentos recientes y propónme los cambios que harías, como borradores de respuesta, tareas o notas. Dime primero qué cambiarías y espera mi confirmación antes de crear nada.':'Review my Gmail, Drive and Docs: look at recent emails and documents and propose the changes you would make, such as draft replies, tasks or notes. Tell me first what you would change and wait for my confirmation before creating anything.')};
   no.onclick=()=>box.remove();
   box.append(p,yes,no);
   $('chat').append(box);
