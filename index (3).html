@@ -1,0 +1,218 @@
+<!doctype html><meta charset="utf-8">
+<title>Meridian</title>
+<meta name="claude:search" content="Meridian is a personal AI assistant dashboard. You chat with it to manage tasks, a schedule, notes and remembered facts, and run a focus timer. It has summary cards, side-by-side panels and one-tap actions, like a Jarvis-style helper.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{box-sizing:border-box;color-scheme:dark;padding-top:env(safe-area-inset-top,0px);--bg:#040a16;--card:#0a1628;--ink:#eaf3ff;--mute:#7d93b5;--line:#1b3a5e;--accent:#35b8ff;--on:#03101f}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(circle at 50% 0,#0c2a4d,var(--bg) 420px) var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+.wrap{max-width:480px;margin:auto;padding:14px 14px calc(100px + env(safe-area-inset-bottom,0px))}
+.view{display:none;gap:12px}.view.on{display:grid;grid-template-columns:minmax(0,1fr)}
+.row,li,.head{display:flex;gap:8px;align-items:center}.head,li{justify-content:space-between}
+h1{margin:0;font-size:1rem;letter-spacing:.35em;text-align:center}h2{margin:0 0 10px;font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}
+small,.mute{color:var(--mute)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;min-width:0}
+.hero{display:grid;grid-template-columns:1fr 150px 1fr;gap:8px;align-items:center;text-align:center}
+.hero .card{padding:10px 4px;font-size:.7rem}.hero b{display:block;font-size:1.25rem;color:var(--accent)}
+.orb{height:150px;border-radius:50%;display:grid;place-items:center;border:2px dashed var(--accent);animation:spin 40s linear infinite}
+.orb i{width:104px;height:104px;border-radius:50%;border:6px double var(--accent);box-shadow:0 0 30px var(--accent),inset 0 0 30px var(--accent);display:grid;place-items:center;font:700 2.2rem system-ui}
+@keyframes spin{to{transform:rotate(360deg)}}.orb i{animation:spin 40s linear infinite reverse}
+@media (prefers-reduced-motion:reduce){.orb,.orb i{animation:none}}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center}
+.grid b{display:block;font-size:1.4rem}.grid small{display:block;font-size:.68rem}
+ul{list-style:none;margin:0 0 8px;padding:0;max-height:220px;overflow:auto}
+li{border-bottom:1px solid var(--line);padding:6px 0;overflow-wrap:anywhere}
+input{flex:1;min-width:0;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit}
+button{padding:8px 14px;border:0;border-radius:10px;background:var(--accent);color:var(--on);font:inherit;font-weight:600;cursor:pointer}
+button.ghost{background:none;color:var(--mute);border:1px solid var(--line);font-weight:500;padding:4px 10px}
+button:disabled{opacity:.5}
+#log{height:50vh;overflow:auto}
+#log p{background:var(--bg);border-radius:10px;padding:8px 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+#log p.me{margin-left:15%;border:1px solid var(--accent)}
+#quick{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;justify-content:space-around;align-items:center;background:#07111f;border-top:1px solid var(--line);padding:8px 8px calc(8px + env(safe-area-inset-bottom,0px))}
+nav button{background:none;color:var(--mute);font-size:.75rem}nav button[aria-current=true]{color:var(--accent)}
+nav button.talk{width:66px;height:66px;border-radius:50%;margin-top:-30px;background:var(--accent);color:var(--on);box-shadow:0 0 24px var(--accent)}
+</style>
+<div class="wrap">
+<h1>MERIDIAN</h1><div style="text-align:center"><small id="clock"></small></div>
+<main class="view on" id="v-home">
+<div class="hero"><div class="card">TASKS DONE<b id="rate">–</b></div><div class="orb"><i>M</i></div><div class="card">AI CORE<b id="core">…</b></div></div>
+<div class="card" id="brief"></div>
+<section class="card"><h2>Today's briefing</h2><div class="grid" id="stats"></div></section>
+<section class="card"><h2>Live overview</h2><div class="grid"><div><b id="time">25:00</b><small>Focus timer</small></div><div><b id="net">–</b><small>Network</small></div><div><b id="saved">0</b><small>Saved items</small></div><div><button id="focus">Start focus</button></div></div></section>
+</main>
+<main class="view" id="v-chat"><section class="card"><h2>Assistant</h2><div id="log"><p>Meridian online. How can I help?</p></div><div id="quick"></div>
+<div class="row"><input id="in" placeholder="Message Meridian" aria-label="Message Meridian"><button id="send" disabled>Send</button><button id="mic">🎤 Voice</button></div></section></main>
+<main class="view" id="v-work"><div id="panels" style="display:grid;gap:12px;grid-template-columns:minmax(0,1fr)"></div></main>
+</div>
+<nav><button data-v="home" aria-current="true">⬡ Command</button><button class="talk" data-v="chat" aria-label="Chat with Meridian">Ask</button><button data-v="work">▦ Workspace</button></nav>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e};
+const KINDS={tasks:'Tasks',events:'Schedule',notes:'Notes',facts:'Memory'};
+let data={tasks:[],events:[],notes:[],facts:[],next:1,done:0};
+try{
+  const old=JSON.parse(localStorage.getItem('jarvis'));
+  if(old)data={...data,...old,facts:(old.facts||[]).map(f=>typeof f==='string'?{id:'f'+Math.random(),text:f}:f)};
+}catch(e){}
+const today=()=>new Date().toLocaleDateString('en-CA');
+function add(kind,fields){const item={id:String(data.next++),...fields};data[kind].push(item);save();return item}
+function remove(kind,id,completed){
+  const n=data[kind].length;data[kind]=data[kind].filter(x=>String(x.id)!==String(id));
+  if(n===data[kind].length)throw new Error('No item with that id');
+  if(completed)data.done++;save();return 'ok';
+}
+function save(){try{localStorage.setItem('jarvis',JSON.stringify(data))}catch(e){}render()}
+function render(){
+  const due=data.events.filter(e=>e.date===today()).length,open=data.tasks.length,all=open+data.done;
+  const stats=[['Events',due],['Tasks',open],['Done',data.done],['Notes',data.notes.length]];
+  $('stats').replaceChildren(...stats.map(([k,v])=>{const d=el('div');d.append(el('b',v),el('small',k));return d}));
+  $('rate').textContent=all?Math.round(data.done/all*100)+'%':'–';
+  $('saved').textContent=open+data.events.length+data.notes.length+data.facts.length;
+  $('brief').textContent=open||due?`You have ${open} open task(s) and ${due} event(s) today.`:'Nothing pressing. A good time for deep work or planning.';
+  data.events.sort((a,b)=>((a.date||'')+(a.time||'')).localeCompare((b.date||'')+(b.time||'')));
+  const rank={high:0,normal:1,low:2};
+  data.tasks.sort((a,b)=>(rank[a.priority]??1)-(rank[b.priority]??1));
+  for(const kind in KINDS){
+    const rows=data[kind].map(x=>{
+      const li=el('li');
+      const extra=[x.priority==='high'&&'❗',x.date||x.due,x.time].filter(Boolean).join(' ');
+      const b=el('button',kind==='tasks'?'✓':'✕','ghost');
+      b.setAttribute('aria-label',(kind==='tasks'?'Complete ':'Delete ')+x.text);
+      b.onclick=()=>remove(kind,x.id,kind==='tasks');
+      li.append(el('span',x.text+(extra?' · '+extra:'')),b);return li;
+    });
+    $('list-'+kind).replaceChildren(...(rows.length?rows:[el('li','Nothing yet','mute')]));
+  }
+}
+for(const kind in KINDS){
+  const s=el('section',null,'card'),ul=el('ul'),row=el('div',null,'row'),input=el('input'),btn=el('button','Add');
+  ul.id='list-'+kind;input.placeholder='Add to '+KINDS[kind].toLowerCase();input.setAttribute('aria-label',input.placeholder);
+  let date;
+  if(kind==='events'){date=el('input');date.type='date';date.value=today();date.setAttribute('aria-label','Event date')}
+  const go=()=>{const text=input.value.trim();if(text){input.value='';add(kind,date?{text,date:date.value}:{text})}};
+  btn.onclick=go;input.onkeydown=e=>{if(e.key==='Enter')go()};
+  row.append(input,...(date?[date]:[]),btn);s.append(el('h2',KINDS[kind]),ul,row);$('panels').append(s);
+}
+let end=0;
+function focusTimer(minutes){end=minutes?Date.now()+minutes*60000:0;$('focus').textContent=end?'Stop':'Start focus';tick();return end?'timer started':'timer stopped'}
+function tick(){
+  $('net').textContent=navigator.onLine?'Online':'Offline';
+  $('clock').textContent=new Date().toLocaleString([], {weekday:'long',day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+  if(!end){$('time').textContent='25:00';return}
+  const s=Math.max(0,Math.round((end-Date.now())/1000));
+  $('time').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+  if(!s){end=0;$('focus').textContent='Start focus';say('Focus session complete. Take a short break.')}
+}
+$('focus').onclick=()=>focusTimer(end?0:25);
+function show(v){
+  document.querySelectorAll('.view').forEach(m=>m.classList.toggle('on',m.id==='v-'+v));
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.v===v));
+  scrollTo(0,0);
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>show(b.dataset.v));
+function say(text,cls){const p=el('p',text,cls);$('log').append(p);$('log').scrollTop=$('log').scrollHeight;return p}
+const S={type:'string'},N={type:'number'};
+const schema=(properties,required)=>({type:'object',properties,required});
+const tools=[
+ {name:'add_item',description:'Add a task, event, note or fact about the user. kind is tasks, events, notes or facts. Events need date YYYY-MM-DD. Tasks may have priority high/normal/low and due YYYY-MM-DD.',
+  inputSchema:schema({kind:S,text:S,date:S,time:S,due:S,priority:S},['kind','text']),
+  execute:({kind,text,date,time,due,priority})=>{if(!Object.hasOwn(KINDS,kind))throw new Error('Unknown kind');return add(kind,{text:String(text),date,time,due,priority})}},
+ {name:'get_dashboard',description:'Read all tasks, events, notes and facts with their ids',execute:()=>data},
+ {name:'remove_item',description:'Delete an item by kind and id. Set completed true when finishing a task.',
+  inputSchema:schema({kind:S,id:S,completed:{type:'boolean'}},['kind','id']),
+  execute:({kind,id,completed})=>{if(!Object.hasOwn(KINDS,kind))throw new Error('Unknown kind');return remove(kind,id,completed)}},
+ {name:'focus_timer',description:'Start a focus timer for the given minutes, or 0 to stop',inputSchema:schema({minutes:N},['minutes']),execute:({minutes})=>focusTimer(Number(minutes))}
+];
+let sample=null;const history=[];
+async function send(preset){
+  const text=(preset||$('in').value).trim();
+  if(!text||!sample||$('send').disabled)return;
+  if(!preset)$('in').value='';
+  $('send').disabled=true;say(text,'me');const out=say('Thinking…');
+  const system='You are Meridian, a polished, concise personal assistant. When asked to add an event or calendar item without a time, do not add it yet: ask only "What time should I schedule it?". Once told, add it with time as 24-hour HH:MM, on today unless another date was given. Replies may be read aloud, so keep them short with no markdown. Sound like a warm, friendly person: use contractions and everyday words, vary your phrasing and avoid lists. Use tools to read or change the dashboard and never claim an action a tool did not confirm. Now: '+new Date().toString()+'. Known facts: '+(data.facts.map(f=>f.text).join('; ')||'none')+'.';
+  const msgs=[...history.slice(-12),{role:'user',content:text}];
+  msgs[0]={role:'user',content:system+'\n\nMessage: '+msgs[0].content};
+  try{
+    const r=await sample(msgs,{tools,cache:false,onText:({text})=>out.textContent=text});
+    out.textContent=r.text;
+    history.push({role:'user',content:text},{role:'assistant',content:r.text});
+  }catch(e){out.textContent='Something went wrong: '+(e.message||e.code);if(!preset)$('in').value=text}
+  $('send').disabled=false;
+  return out.textContent;
+}
+for(const [label,prompt] of [
+  ['Plan my day','Check my dashboard and give me a realistic plan for today.'],
+  ['Prioritize','Review my open tasks and tell me the top three and why.'],
+  ['Weekly review','Give me a short review of my tasks, schedule and notes.'],
+  ['Summarize notes','Summarize my notes and suggest any tasks in them.'],
+  ['Draft an email','Help me draft an email. Ask me who it is for and what it should say.'],
+  ['Brainstorm','Help me brainstorm. Ask me for the topic.']
+]){const b=el('button',label,'ghost');b.onclick=()=>send(prompt);$('quick').append(b)}
+$('send').onclick=()=>send();
+$('in').onkeydown=e=>{if(e.key==='Enter')send()};
+render();tick();setInterval(tick,1000);
+async function groqSample(msgs,{tools}){
+  const messages=[...msgs];
+  const defs=tools.map(t=>({type:'function',function:{name:t.name,description:t.description,parameters:t.inputSchema||{type:'object',properties:{}}}}));
+  for(let i=0;i<5;i++){
+    const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({messages,tools:defs})});
+    const m=await r.json().catch(()=>({error:'Server function not found'}));
+    if(!r.ok)throw new Error(m.error);
+    if(!m.tool_calls?.length)return {text:m.content||''};
+    messages.push({role:'assistant',content:m.content||'',tool_calls:m.tool_calls});
+    for(const c of m.tool_calls){
+      let out;
+      try{out=await tools.find(t=>t.name===c.function.name).execute(JSON.parse(c.function.arguments||'{}'))}catch(e){out={error:e.message}}
+      messages.push({role:'tool',tool_call_id:c.id,content:JSON.stringify(out)});
+    }
+  }
+  return {text:'I stopped after too many steps. Check the dashboard.'};
+}
+sample=groqSample;$('core').textContent='Ready';$('send').disabled=false;
+
+const Rec=window.SpeechRecognition||window.webkitSpeechRecognition;
+let voice=false,talking=false,rec=null,answerUntil=0;
+function setVoice(on){
+  voice=on;$('mic').textContent=on?'■ Stop':'🎤 Voice';
+  if(on){talking=false;answerUntil=0;say('Listening. Start with "Meridian".');listen()}
+  else{if(rec)rec.abort();speechSynthesis.cancel()}
+}
+function listen(){
+  if(!voice||talking||rec)return;
+  let heard='';rec=new Rec();rec.lang='en-US';
+  rec.onresult=e=>heard=e.results[0][0].transcript;
+  rec.onerror=e=>{if(!['no-speech','aborted'].includes(e.error)){setVoice(false);say('Voice stopped: '+e.error)}};
+  rec.onend=()=>{rec=null;if(heard&&voice)hear(heard);else setTimeout(listen,300)};
+  rec.start();
+}
+function speak(text){
+  talking=true;
+  const clean=text.replace(/[*_#`•]|\p{Extended_Pictographic}/gu,'').trim();
+  const parts=(clean||'Done.').split(/(?<=[.!?])\s+(?=[A-Z])/);
+  const done=()=>{talking=false;answerUntil=/\?\s*$/.test(clean)?Date.now()+30000:0;listen()};
+  parts.forEach((part,i)=>{
+    const u=new SpeechSynthesisUtterance(part.trim());u.lang='en-US';styleVoice(u);
+    if(i===parts.length-1)u.onend=u.onerror=done;
+    speechSynthesis.speak(u);
+  });
+}
+async function hear(t){
+  const m=t.match(/meridian\b[\s,.!:]*(.*)/i);
+  if(!m&&Date.now()>answerUntil)return listen();
+  const cmd=(m?m[1]:t).trim();
+  if(!cmd)return speak('Yes?');
+  if(/^stop( listening)?$/i.test(cmd))return setVoice(false);
+  talking=true;show('chat');
+  speak(await send(cmd)||'I am still busy. Try again.');
+}
+$('mic').onclick=()=>Rec?setVoice(!voice):say('This browser does not support voice input. Try Chrome or Edge.');
+
+function styleVoice(u){
+  const v=speechSynthesis.getVoices().find(v=>/en[-_]us-x-tpc/i.test(v.name+' '+v.voiceURI));
+  if(v){u.voice=v;u.lang=v.lang}
+  u.pitch=1.15;u.rate=1;
+}
+if(window.speechSynthesis)speechSynthesis.getVoices();
+</script>
